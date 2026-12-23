@@ -1,5 +1,6 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import * as db from '../../db';
+import { readAdFiles } from '../../lib/adFile';
 import { monthDay, today } from '../../lib/dates';
 import { findSaleEnd, parseAd, STORES, usualSaleEnd, type PricePlace, type Store } from '../../lib/sales';
 import { Icon } from '../components/Icon';
@@ -15,7 +16,7 @@ export function AdsPage() {
         <button class="icon-btn" aria-label="Back" onClick={() => back('/grocery')}><Icon name="left" /></button>
         <h1 class="grow">Store sales</h1>
       </header>
-      <p class="hint">Open a store's ad, select and copy all of its text, then paste it here. Anything on your grocery list that's on sale gets marked.</p>
+      <p class="hint">Open a store's ad and save it as a PDF, or copy its text. Then add it here. Anything on your grocery list that's on sale gets marked.</p>
       {STORES.map((s) => {
         const ad = ads.find((a) => a.store === s.id);
         const over = !!ad && ad.validTo < today();
@@ -45,14 +46,47 @@ export function AdPastePage({ store }: { store: Store }) {
   const [end, setEnd] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const [error, setError] = useState('');
+  const [progress, setProgress] = useState('');
+  const [fromFile, setFromFile] = useState(false);
+  const open = useRef(true);
+  useEffect(() => () => void (open.current = false), []);
 
-  const read = () => {
-    if (!parseAd(text).items.length) return setError("Couldn't find any prices in that. Copy the ad's text, or type one deal per line, like: chicken thighs $2.99/lb");
+  const review = (ad: string) => {
     setError('');
     setPlace(undefined);
-    setEnd(findSaleEnd(text, today()) ?? usualSaleEnd(store, today()));
+    setEnd(findSaleEnd(ad, today()) ?? usualSaleEnd(store, today()));
     setReviewing(true);
     window.scrollTo(0, 0);
+  };
+  const read = () => {
+    if (!parseAd(text).items.length) return setError("Couldn't find any prices in that. Copy the ad's text, or type one deal per line, like: chicken thighs $2.99/lb");
+    review(text);
+  };
+  const load = async (e: Event) => {
+    const input = e.target as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    input.value = ''; // so the same file can be picked again
+    if (!files.length) return;
+    setError('');
+    setProgress('Opening the ad…');
+    try {
+      const ad = await readAdFiles(files, (m) => open.current && setProgress(m));
+      if (!open.current) return;
+      if (!parseAd(ad).items.length) return setError("Couldn't find any deals in that file. Try copying the ad's text and pasting it below.");
+      setText(ad);
+      setFromFile(true);
+      review(ad);
+    } catch (err) {
+      console.warn(err);
+      const locked = (err as Error)?.name === 'PasswordException';
+      setError(
+        locked ? 'That PDF is locked with a password.'
+        : navigator.onLine === false ? 'Loading a file needs the internet the first time.'
+        : "Couldn't open that file. Close and reopen the app and try again, or paste the ad's text below.",
+      );
+    } finally {
+      setProgress('');
+    }
   };
 
   if (!reviewing) {
@@ -62,17 +96,23 @@ export function AdPastePage({ store }: { store: Store }) {
           <button class="icon-btn" aria-label="Back" onClick={() => back('/ads')}><Icon name="left" /></button>
           <h1 class="grow">{name} deals</h1>
         </header>
-        <p class="hint">Paste the whole ad, extra text and all. Or type one deal per line.</p>
+        <label class={`btn primary big wide file-btn ${progress ? 'busy' : ''}`}>
+          <Icon name="upload" /> {progress ? 'Reading…' : 'Load a PDF or picture'}
+          <input type="file" accept="application/pdf,.pdf,image/*" multiple disabled={!!progress} onChange={load} />
+        </label>
+        {progress
+          ? <p class="hint" role="status">{progress}</p>
+          : <p class="muted small">It's read on this phone and isn't sent anywhere. Or paste the ad's text below, extra text and all, or type one deal per line.</p>}
         <textarea
           class="paste-box"
           value={text}
-          onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
+          onInput={(e) => { setText((e.target as HTMLTextAreaElement).value); setFromFile(false); }}
           placeholder={'chicken thighs $2.99/lb\nyellow onions 99¢/lb'}
           aria-label="Ad text"
         />
         {error && <p class="error" role="alert">{error}</p>}
         <div class="sticky-actions">
-          <button class="btn primary big" disabled={!text.trim()} onClick={read}>Find deals</button>
+          <button class="btn primary big" disabled={!text.trim() || !!progress} onClick={read}>Find deals</button>
         </div>
       </div>
     );
@@ -93,8 +133,17 @@ export function AdPastePage({ store }: { store: Store }) {
         <span>Sale ends</span>
         <input type="date" value={end} min={today()} onInput={(e) => setEnd((e.target as HTMLInputElement).value)} />
       </label>
-      <p class="muted small">Check a few prices against the ad. If they're on the wrong items, switch them.</p>
-      <button class="btn wide" onClick={() => setPlace(parsed.place === 'after' ? 'before' : 'after')}><Icon name="swap" /> Prices are on the wrong items</button>
+      {fromFile ? (
+        <>
+          <p class="muted small">Check these against the ad. Reading a file can miss deals or mix up prices.</p>
+          <button class="btn wide" onClick={() => setReviewing(false)}><Icon name="edit" /> Fix or remove deals</button>
+        </>
+      ) : (
+        <>
+          <p class="muted small">Check a few prices against the ad. If they're on the wrong items, switch them.</p>
+          <button class="btn wide" onClick={() => setPlace(parsed.place === 'after' ? 'before' : 'after')}><Icon name="swap" /> Prices are on the wrong items</button>
+        </>
+      )}
       <ul class="grocery deals">
         {parsed.items.map((i) => (
           <li key={i.name}>

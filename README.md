@@ -40,7 +40,9 @@ To run the service locally, put the secrets in a `.dev.vars` file (ignored by gi
 
 ## Store sales
 
-On the Grocery List, "See what's on sale" opens a page for Target, Lunds & Byerlys and Costco. Open a store's ad, copy its text, and paste it in. The app reads out the deals, and marks matching items on the list until the sale ends. It needs no service, key or account.
+On the Grocery List, "See what's on sale" opens a page for Target, Lunds & Byerlys and Costco. Load the ad as a PDF or a picture, or copy its text and paste it in. The app reads out the deals, and marks matching items on the list until the sale ends. It needs no service, key or account.
+
+Files are read on the phone and never uploaded. PDFs with real text are read with pdf.js. Pages that are only a picture go through Tesseract text recognition, which is slower and misses more. Both load the first time they're needed (about 2 MB for PDFs, 7 MB more for pictures) and work offline after that. `src/lib/adLayout.ts` decides which price belongs to which product, by position on the page.
 
 The app doesn't fetch the ads itself, because the terms of use of all three stores forbid automated reading of their sites.
 
@@ -57,6 +59,8 @@ src/
     planner.ts          Generate / Swap / Regenerate rules, cook stats
     grocery.ts          scale to household, combine by name + unit, plain-text export
     sales.ts            pasted store ad -> deals, matched to the grocery list
+    adFile.ts           store ad as a PDF or picture -> text, one deal per line
+    adLayout.ts         words with positions on an ad page -> which price goes with which product
     aisles.ts           simple aisle categories
     importExport.ts     JSON export file and merge (by id, newest updatedAt wins)
     sampleRecipes.ts    16 starter recipes, marked sample: true
