@@ -56,6 +56,7 @@ for (const file of files) {
   await page.waitForSelector('.deals', { timeout: 40000 });
   console.log(file.name, await page.$$eval('.deals li', (els) => els.map((e) => [...e.children].map((c) => c.textContent).join(' '))));
   await page.click('text=Save deals');
+  await page.waitForSelector('.ads-link');
   await page.waitForSelector('.grocery .sale');
 }
 

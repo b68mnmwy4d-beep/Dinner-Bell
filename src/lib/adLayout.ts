@@ -1,6 +1,6 @@
 // Turns the words on an ad page, with their positions, into one "name: price" line per deal.
 // An ad is a poster, not a document, so what belongs together is decided by distance.
-import { dealOf, isPrice, isProductName } from './sales';
+import { dealOf, isPrice, isProductName, nameOf } from './sales';
 
 export interface Piece {
   text: string;
@@ -46,6 +46,23 @@ export function joinPrices(pieces: Piece[]): Piece[] {
     parts.forEach((p) => used.add(p));
     const amount = cent ? `${m[3]}¢` : `$${m[3]}${cents ? `.${cents.text}` : ''}`;
     out.push(join(parts, `${m[1]}${amount}${unit ? `/${unit.text.replace(/^(?:\/|per )\s*|\.$/gi, '').trim()}` : ''}`));
+  }
+  return [...pieces.filter((p) => !used.has(p)), ...out];
+}
+
+/** A big "50" with a small "%" and "off" stacked beside it is "50% off". */
+export function joinPercents(pieces: Piece[]): Piece[] {
+  const used = new Set<Piece>();
+  const out: Piece[] = [];
+  for (const big of pieces) {
+    if (!/^\d{2}%?$/.test(big.text)) continue;
+    const beside = pieces.filter((p) => p !== big && !used.has(p) && p.h < big.h * 0.8 && follows(big, p, big.h * 0.6));
+    const off = beside.find((p) => /^off$/i.test(p.text));
+    if (!off) continue;
+    // The "%" itself may be there, or misread as something like "%o".
+    const parts = [big, off, ...beside.filter((p) => /%/.test(p.text))];
+    parts.forEach((p) => used.add(p));
+    out.push(join(parts, `${big.text.replace('%', '')}% off`));
   }
   return [...pieces.filter((p) => !used.has(p)), ...out];
 }
@@ -98,7 +115,8 @@ const sideOf = (name: Piece, deal: Piece): Side => (gapY(name, deal) === 0 ? 'be
 
 /** One "name: price" line per deal on the page. */
 export function readPage(pieces: Piece[]): string[] {
-  const lines = toLines(joinPrices(pieces.filter((p) => p.text.trim() && p.h > 0)));
+  // "Sale" is a label, and often in larger type than the product it's in front of.
+  const lines = toLines(joinPrices(joinPercents(pieces.filter((p) => p.text.trim() && p.h > 0 && !/^sale$/i.test(p.text)))));
   const out: string[] = [];
   const names: Piece[] = [];
   const deals: Piece[] = [];
@@ -119,10 +137,16 @@ export function readPage(pieces: Piece[]): string[] {
   for (const b of toBlocks(nameLines, 1.1)) {
     // The product is in the larger type; sizes and flavors are smaller.
     const top = Math.max(...b.map((l) => l.h));
-    const title = b.filter((l) => l.h > top * 0.8).slice(0, 6);
-    names.push(join(b, title.map((l) => l.text).join(' ')));
+    const title = b.filter((l) => l.h > top * 0.7).slice(0, 6);
+    const name = title.map((l) => l.text).join(' ');
+    names.push(join(b, nameOf(name) || name));
   }
   for (const b of toBlocks(dealLines, 0.6)) deals.push(join(b, b.map((l) => l.text).join(' ')));
+  // A small "BOGO" right above a big "50% off" is one offer.
+  for (const small of deals.filter((d) => /^(?:bogo|buy\b.*)$/i.test(d.text))) {
+    const big = deals.find((d) => /^\d+% off$/i.test(d.text) && gapX(d, small) === 0 && d.y >= small.y && gapY(d, small) < small.h);
+    if (big) deals.splice(deals.indexOf(small), 1), deals.splice(deals.indexOf(big), 1, join([small, big], `${small.text} ${big.text}`));
+  }
   const reach = (d: Piece) => Math.max(d.h * 3, 40);
   const pairs = deals.flatMap((d) =>
     names.map((n) => ({ d, n, side: sideOf(n, d), far: distance(d, n) })).filter((p) => p.far < reach(d)),
