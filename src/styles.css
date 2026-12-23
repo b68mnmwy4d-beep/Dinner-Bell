@@ -249,6 +249,10 @@ section.card h2 { margin-top: 0.2rem; }
 
 .sale { color: var(--ok); font-weight: 600; }
 .sale .muted { font-weight: 400; }
+.file-btn { position: relative; cursor: pointer; }
+.file-btn.busy { opacity: 0.6; }
+.file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.file-btn:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
 .ads-link { margin-top: 8px; color: var(--accent); }
 .deals { margin-top: 12px; }
 .deals li { gap: 12px; padding: 10px 12px; }

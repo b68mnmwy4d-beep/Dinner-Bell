@@ -63,6 +63,11 @@ describe('isSameFood', () => {
     ['tomatoes', 'Roma Tomato'],
     ['eggs', 'Large Eggs 12 ct'],
     ['chicken broth', 'Swanson Chicken Broth'],
+    ['sour cream', 'Daisy Sour Cream and Dips'],
+    ['maple syrup', 'Hamel Maple Syrup Co. Pure Maple Syrup'],
+    ['paper towels', 'Charmin Bath Tissue and Bounty Paper Towel Double Rolls'],
+    ['mayo', "Hellmann's Real Mayonnaise"],
+    ['chicken thighs', 'Chicken Breasts or Thighs'],
     ['2 paper towels', 'Bounty Paper Towels'],
   ])('%s matches %s', (a, b) => expect(isSameFood(a, b)).toBe(true));
 
@@ -75,6 +80,8 @@ describe('isSameFood', () => {
     ['eggs', 'Eggplant'],
     ['potatoes', "Jackson's Sweet Potato Chips"],
     ['garlic', 'Garlic Bread'],
+    ['garlic', 'Garlic and Herb Cheese'],
+    ['milk', 'Acme Plant-Based Milks'],
     ['rice', 'Cauliflower Rice'],
   ])('%s does not match %s', (a, b) => expect(isSameFood(a, b)).toBe(false));
 });

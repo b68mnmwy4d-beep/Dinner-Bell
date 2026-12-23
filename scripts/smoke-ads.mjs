@@ -39,6 +39,26 @@ console.log('link:', (await page.textContent('.ads-link')).trim());
 console.log('marked:', await page.$$eval('.grocery .sale', (els) => els.map((e) => e.textContent)));
 await page.screenshot({ path: `${out}/ads-3-list.png`, fullPage: true });
 
+// The same small ad as a PDF, then as a picture.
+const DEALS = [['Chicken Thighs', '2.99/lb'], ['Yellow Onions', '1.49'], ['Ground Beef', '5.99/lb'], ['Jasmine Rice', '3.79'], ['Romaine Lettuce', '3.29'], ['Cheddar Cheese', '2.50']];
+const cells = DEALS.map(([n, p]) => `<div><div style="font-size:32px;color:#c8102e">$${p}</div>${n}</div>`).join('');
+const ad = await ctx.newPage();
+await ad.setViewportSize({ width: 800, height: 700 });
+await ad.setContent(`<body style="font:bold 20px sans-serif;margin:30px"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:70px 30px">${cells}</div>`);
+const files = [
+  { name: 'ad.pdf', mimeType: 'application/pdf', buffer: await ad.pdf() },
+  { name: 'ad.png', mimeType: 'image/png', buffer: await ad.screenshot() },
+];
+await ad.close();
+for (const file of files) {
+  await page.goto('http://localhost:4173/#/ads/costco');
+  await page.setInputFiles('input[type=file]', file);
+  await page.waitForSelector('.deals', { timeout: 40000 });
+  console.log(file.name, await page.$$eval('.deals li', (els) => els.map((e) => [...e.children].map((c) => c.textContent).join(' '))));
+  await page.click('text=Save deals');
+  await page.waitForSelector('.grocery .sale');
+}
+
 await page.evaluate(() => navigator.serviceWorker.ready);
 await page.reload();
 await ctx.setOffline(true);

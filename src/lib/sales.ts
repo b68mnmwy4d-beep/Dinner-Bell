@@ -38,7 +38,7 @@ export const storeName = (id: Store) => STORES.find((s) => s.id === id)!.name;
 const PER = String.raw`(?:\s*(?:\/|per\s)?\s*(?:lbs?|oz|ea|each|pk|pkg|ct)\b\.?)?`;
 const DEAL = new RegExp(
   [
-    String.raw`(?:\b(?:was|reg(?:ular)?(?:\s+price)?|now|save(?:\s+up\s+to)?)[.:]?\s*)?(?:\b\d+\s*(?:\/|for\b)\s*)?\$\s?\d[\d,]*(?:\.\d{1,2})?${PER}(?:\s*off\b)?`,
+    String.raw`(?:\b(?:was|reg(?:ular)?(?:\s+price)?|now|save(?:\s+up\s+to)?)[.:]?\s*)?(?:\b\d+\s*(?:\/|for\b)\s*)?\$\s?\d[\d,]*(?:\.\d{1,2})?(?:\s?[-–]\s?\$\d+(?:\.\d{1,2})?)?${PER}(?:\s*off\b)?`,
     String.raw`\b\d{1,2}\s?¢${PER}(?:\s*off\b)?`,
     String.raw`\b(?:save\s+)?\d{1,2}%\s*off\b`,
     String.raw`\bbuy\s+(?:one|\d+),?\s+get\s+(?:one|\d+)(?:\s+(?:free|\d{1,2}%\s*off))?`,
@@ -50,8 +50,15 @@ const DEAL = new RegExp(
 const DEAL_TAIL = /^(?:off|\/?\s*(?:lb|oz|ea|each)\.?|avg\.?\s*\/?\s*ea\.?|with (?:target )?circle)$/i;
 /** Page furniture, sizes and small print: neither a product nor a price. */
 const NOISE =
-  /^(?:add(?:\s+to\s+(?:cart|list))?|save(?:\s+to\s+list)?|shop(?:\s+(?:now|all))?|view.*|see .*|limit\b.*|sponsored|sign in|menu|search|filters?|sort.*|valid\b.*|expires?\b.*|sale|on sale|new|deals?|(?:warehouse|online|in-store)[\s-]*only|while supplies.*|(?:sale )?ends\b.*|select (?:stores|locations).*|(?:avg|approx|about)\b.*|each|or|and)$/i;
+  /^(?:add(?:\s+to\s+(?:cart|list))?|save(?:\s+to\s+list)?|shop(?:\s+(?:now|all))?|view.*|see .*|limit\b.*|sponsored|sign in|menu|search|filters?|sort.*|valid\b.*|expires?\b.*|sale|on sale|new|deals?|(?:warehouse|online|in-store)[\s-]*only|while supplies.*|excludes .*|(?:sale )?ends\b.*|select (?:stores|locations).*|(?:avg|approx|about)\b.*|each|or|and)$/i;
 const SIZE_ONLY = /^[\d.,\s/x-]*\s*(?:fl\.?\s*oz|oz|lbs?|ct|count|pk|pack|pkg|ml|l|g|kg|gal|ea|each)\b\.?[\s\d.,/-]*(?:ct|pk|pack|oz)?\.?$/i;
+
+/** Words of small print. A line with nothing else, like "12 oz., select varieties", isn't a product. */
+const SMALL_PRINT = new Set(
+  ('oz fl lb lbs ct count pack pkg liter each avg size select selected varieties variety limit per day days offer offers coupon with our app in on up to save and or ' +
+    'mfg digital bonus featured monday tuesday wednesday thursday friday saturday sunday valid good through while supplies last off within').split(' '),
+);
+const saysMore = (s: string) => (s.toLowerCase().match(/[a-zà-ÿ]+/g) ?? []).some((w) => w.length > 2 && !SMALL_PRINT.has(w));
 
 type Line = { kind: 'name' | 'deal' | 'both'; name: string; deal: string } | { kind: 'blank' } | { kind: 'noise' };
 
@@ -70,12 +77,22 @@ function readLine(raw: string): Line {
     .replace(/\s+/g, ' ')
     .replace(/^[\s,;:|/()–-]+|[\s,;:|/(–-]+$/g, '')
     .trim();
-  const isName = /[a-z]{3}/i.test(name) && name.length <= 120 && !NOISE.test(name) && !SIZE_ONLY.test(name) && !findDates(name, '2000-01-01').length;
+  const isName = saysMore(name) && name.length <= 120 && !NOISE.test(name) && !SIZE_ONLY.test(name) && !findDates(name, '2000-01-01').length;
   const deal = deals ? deals.map((d) => d.trim().replace(/\s+/g, ' ')).join(' ') : '';
   if (deal) return { kind: isName ? 'both' : 'deal', name, deal };
   if (DEAL_TAIL.test(s)) return { kind: 'deal', name: '', deal: s };
   return isName ? { kind: 'name', name, deal: '' } : { kind: 'noise' };
 }
+
+/** Does this text hold a price or an offer? */
+export const isPrice = (s: string) => ['deal', 'both'].includes(readLine(s).kind);
+/** Does it name something, apart from any price in it? */
+export const isProductName = (s: string) => ['name', 'both'].includes(readLine(s).kind);
+/** Only the price or offer. */
+export const dealOf = (s: string) => {
+  const l = readLine(s);
+  return 'deal' in l ? l.deal : '';
+};
 
 /** In this ad, is a product's price below its name ("after") or above it ("before")? */
 export type PricePlace = 'after' | 'before';
@@ -197,7 +214,7 @@ const MADE_INTO = new Set([
   'chip', 'cracker', 'cookie', 'candy', 'soda', 'drink', 'juice', 'tea', 'snack', 'bar', 'bite', 'sauce', 'soup', 'broth', 'stock', 'dressing',
   'bread', 'breaded', 'bun', 'roll', 'cake', 'pie', 'muffin', 'powder', 'nugget', 'ring', 'strip', 'patty', 'pizza', 'casserole', 'ravioli', 'meatball',
   'seasoning', 'flavored', 'dip', 'spread', 'jam', 'jelly', 'salad', 'kit', 'frozen', 'fries', 'hash', 'stuffed', 'jerky', 'dog', 'cat', 'food',
-  'shampoo', 'soap', 'lotion', 'candle', 'ice', 'gum', 'popcorn', 'cereal', 'burrito', 'hummus', 'noodle', 'oil', 'vinegar', 'paste', 'butter',
+  'shampoo', 'soap', 'lotion', 'candle', 'ice', 'gum', 'popcorn', 'cereal', 'burrito', 'hummus', 'noodle', 'oil', 'vinegar', 'paste', 'butter', 'baking', 'plant', 'pot', 'toy',
 ]);
 
 function singular(w: string): string {
@@ -207,17 +224,26 @@ function singular(w: string): string {
 }
 
 function words(s: string): string[] {
-  return (s.toLowerCase().replace(/['’]/g, '').match(/[a-zà-ÿ]+/g) ?? [])
+  s = s.toLowerCase().replace(/mayonnaise/g, 'mayo');
+  if (/\b(?:paper|tissue|foil)\b/.test(s)) s = s.replace(/\brolls?\b/g, ''); // not the kind you eat
+  return (s.replace(/['’]/g, '').match(/[a-zà-ÿ]+/g) ?? [])
     .filter((w) => !PLAIN.has(w) && !canonicalUnit(w) && w !== 'ct' && w !== 'pk')
     .map(singular);
 }
 
 /** Is this sale item the same food as something on the list? Leans towards missing one over a wrong match. */
 export function isSameFood(listName: string, saleName: string): boolean {
+  if (oneFood(listName, saleName)) return true;
+  // Ads group products: "Daisy Sour Cream and Dips". One word alone is too vague to look for in a part.
+  return words(listName).length > 1 && saleName.split(/\s+(?:and|or|&)\s+|,\s*/i).some((part) => oneFood(listName, part));
+}
+
+function oneFood(listName: string, saleName: string): boolean {
   const want = words(listName);
   const sale = words(saleName);
   if (!want.length || !sale.length) return false;
   if (sale.some((w) => MADE_INTO.has(w) && !want.includes(w))) return false;
+  if (want.length > 1 && ` ${sale.join(' ')} `.includes(` ${want.join(' ')} `)) return true;
   const a = aisleFor(listName);
   const b = aisleFor(saleName);
   if (a !== b && a !== 'other' && b !== 'other') return false;
