@@ -9,6 +9,7 @@ const MAX_TIMES = [15, 30, 45, 60];
 
 export function RecipesPage() {
   const recipes = useLive(() => db.listRecipes());
+  const conn = useLive(() => db.getConnection());
   const [q, setQ] = useState('');
   const [maxTime, setMaxTime] = useState<number | null>(null);
   const [tag, setTag] = useState('');
@@ -41,7 +42,8 @@ export function RecipesPage() {
         <span class="muted">{recipes.length} saved</span>
       </header>
 
-      <a class="btn big wide find-link" href="#/find"><Icon name="sparkle" /> Find new recipes</a>
+      <a class="btn big wide find-link" href="#/recipe/import"><Icon name="link" /> Import from a link</a>
+      {conn?.canSuggest && <a class="btn big wide find-link" href="#/find"><Icon name="sparkle" /> Find new recipes</a>}
 
       <label class="search">
         <Icon name="search" size={20} />
@@ -101,6 +103,7 @@ export function RecipesPage() {
         <Sheet title="Add a recipe" onClose={() => setAddOpen(false)}>
           <div class="stack">
             <button class="btn big" onClick={() => go('/recipe/new')}><Icon name="edit" /> Type it in</button>
+            <button class="btn big" onClick={() => go('/recipe/import')}><Icon name="link" /> Import from a link</button>
             <button class="btn big" onClick={() => go('/recipe/paste')}><Icon name="paste" /> Paste a recipe</button>
           </div>
         </Sheet>

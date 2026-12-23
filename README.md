@@ -1,6 +1,6 @@
 # Dinner Bell
 
-An installable, offline-first PWA for keeping household recipes and planning weeknight dinners around how much time there is each night. Everything lives in IndexedDB on the phone, with no login. One optional extra, "Find new recipes", uses a small cloud service that asks Claude for ideas.
+An installable, offline-first PWA for keeping household recipes and planning weeknight dinners around how much time there is each night. Everything lives in IndexedDB on the phone, with no login. Importing a recipe from a web link uses a small, free cloud service. An optional paid extra, "Find new recipes", asks Claude for ideas through the same service.
 
 ## Run it
 
@@ -14,22 +14,29 @@ npm run preview    # serve dist/ on http://localhost:4173
 
 To install on a phone, host `dist/` on any static HTTPS host (GitHub Pages, Netlify, Cloudflare Pages). The build uses relative paths, so it works from a sub-folder like `https://you.github.io/dinner-bell/`. Open it once in Safari (Share → Add to Home Screen) or Chrome (Install app); after that it works in airplane mode.
 
-## Set up recipe suggestions
+## Set up importing from a link
 
-The app works without this. To turn on "Find new recipes" you need a Cloudflare account (the free plan is enough) and a Claude API key, which is billed by use.
+Browsers don't let an app read other websites, so a small service fetches the recipe page. It runs on Cloudflare's free plan and needs no Claude key. Everything else in the app works without it.
 
-1. **Claude key.** At [platform.claude.com](https://platform.claude.com), add a little credit, create an API key, and set a monthly spend limit.
-2. **Cloud service.** In the [Cloudflare dashboard](https://dash.cloudflare.com), open Workers & Pages, choose Create application, pick GitHub, and select this repository. Name the project `dinner-bell`, leave the build command empty, keep the deploy command `npx wrangler deploy`, then choose Save and Deploy.
-3. **Two secrets.** In the new Worker, open Settings, then Variables and Secrets. Add both with the type Secret, then choose Deploy:
-   - `ANTHROPIC_API_KEY`: the key from step 1.
-   - `HOUSEHOLD_CODE`: a phrase you make up, at least 12 characters.
-4. **Each phone.** In the app, open Settings, then "Find new recipes". Enter the Worker's address (it ends in `workers.dev`) and the household code, and tap Connect.
+1. **Cloud service.** In the [Cloudflare dashboard](https://dash.cloudflare.com), open Workers & Pages, choose Create application, pick GitHub, and select this repository. Name the project `dinner-bell`, leave the build command empty, keep the deploy command `npx wrangler deploy`, then choose Save and Deploy.
+2. **Household code.** In the new Worker, open Settings, then Variables and Secrets. Add `HOUSEHOLD_CODE` with the type Secret: a phrase you make up, at least 12 characters. Choose Deploy.
+3. **Each phone.** In the app, open Settings, then "Recipe service". Enter the Worker's address (it ends in `workers.dev`) and the household code, and tap Connect.
 
-After that, the service redeploys itself whenever `main` changes. Never put the key or the code in this repository, because it is public.
+After that, the service redeploys itself whenever `main` changes. Never put the code in this repository, because it is public. The service refuses any call without the household code and allows about 10 calls a minute from one address.
 
-The service refuses any call without the household code and allows about 10 calls a minute from one address. The spend limit in step 1 is the firm cap on cost. It uses `claude-opus-5-6`, set in `worker/suggest.ts`; Anthropic keeps requests to that model for 30 days. Requests contain the time limit, tags, household size and the titles of saved recipes. If a safety filter declines a request by mistake, another Claude model answers it.
+**How an import works.** The service downloads the page and hands it to the app unchanged. The app reads the recipe data that sites publish for search engines (schema.org `Recipe` in JSON-LD) and opens it in the edit form; nothing is saved until you tap Save. Some sites refuse automated visits or leave that data out. For those, copy the recipe's text and use "Paste a recipe".
 
-To run the service locally, put the two secrets in a `.dev.vars` file (ignored by git), run `npm run worker`, and connect the app to `http://localhost:8787`.
+### Optional: recipe suggestions from Claude
+
+"Find new recipes" is billed by use, and its button stays hidden until the service has a Claude key.
+
+1. At [platform.claude.com](https://platform.claude.com), add a little credit, create an API key, and set a monthly spend limit. That limit is the firm cap on cost.
+2. In the Worker's Variables and Secrets, add it as `ANTHROPIC_API_KEY` with the type Secret, and choose Deploy.
+3. On each phone, disconnect and connect again in Settings.
+
+It uses `claude-opus-5-6`, set in `worker/suggest.ts`; Anthropic keeps requests to that model for 30 days. Requests contain the time limit, tags, household size and the titles of saved recipes. If a safety filter declines a request by mistake, another Claude model answers it.
+
+To run the service locally, put the secrets in a `.dev.vars` file (ignored by git), run `npm run worker`, and connect the app to `http://localhost:8787`.
 
 ## Layout
 
@@ -40,6 +47,7 @@ src/
   lib/
     ingredientParser.ts "2 lb chicken thighs, diced" -> {quantity, unit, name, note}; pantry staples
     pasteParser.ts      recipe text from a website or a message -> title, times, ingredients, steps
+    recipePage.ts       recipe data in a web page -> title, times, ingredients, steps
     planner.ts          Generate / Swap / Regenerate rules, cook stats
     grocery.ts          scale to household, combine by name + unit, plain-text export
     aisles.ts           simple aisle categories
@@ -47,8 +55,8 @@ src/
     sampleRecipes.ts    16 starter recipes, marked sample: true
     dates.ts, defaults.ts, id.ts
   api/                  client for the cloud service; sales.ts is the step 3 hook (not called yet)
-  ui/                   Preact screens: This Week, Recipes (list, detail, form, paste, find, cooking), Grocery, Settings
-worker/                 the cloud service: index.ts (access checks, routes), suggest.ts (asks Claude, checks the answer)
+  ui/                   Preact screens: This Week, Recipes (list, detail, form, paste, import, find, cooking), Grocery, Settings
+worker/                 the cloud service: index.ts (access checks, routes), page.ts (fetches a recipe page), suggest.ts (asks Claude)
 wrangler.jsonc          Cloudflare settings for the service
 tests/                  Vitest unit tests
 scripts/smoke.mjs       headless-Chrome click-through of the built app at phone size

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanServiceUrl } from '../src/api/config';
-import { checkConnection, suggestRecipes } from '../src/api/suggest';
+import { checkConnection } from '../src/api/client';
+import { suggestRecipes } from '../src/api/suggest';
 import worker, { keepAlive, type Env } from '../worker/index';
 import { buildPrompt, SuggestBody, toRecipes, type ModelRecipe } from '../worker/suggest';
 

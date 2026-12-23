@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { API_BASE, cleanServiceUrl } from '../../api/config';
-import { checkConnection } from '../../api/suggest';
+import { checkConnection } from '../../api/client';
 import * as db from '../../db';
 import { useLive } from '../hooks';
 
@@ -28,8 +28,8 @@ export function ConnectionCard() {
     setError('');
     try {
       const next = { url: clean, code: code.trim() };
-      await checkConnection(next);
-      await db.saveConnection(next);
+      const { canSuggest } = await checkConnection(next);
+      await db.saveConnection({ ...next, canSuggest });
       setCode('');
     } catch (err) {
       setError((err as Error).message);
@@ -40,15 +40,15 @@ export function ConnectionCard() {
 
   return (
     <section class="card">
-      <h2>Find new recipes</h2>
+      <h2>Recipe service</h2>
       {conn ? (
         <>
-          <p class="hint" role="status">Connected. Look for "Find new recipes" on the Recipes tab.</p>
+          <p class="hint" role="status">Connected. Use "Import from a link" on the Recipes tab.</p>
           <button class="btn big wide" onClick={() => db.clearConnection()}>Disconnect this phone</button>
         </>
       ) : (
         <form onSubmit={connect}>
-          <p class="muted small">Connect to your recipe service once on each phone. The code stays on this phone and isn't in exports.</p>
+          <p class="muted small">Importing recipes from a link needs this free service. Connect once on each phone. The code stays on this phone and isn't in exports.</p>
           <label class="field">
             <span>Service address</span>
             <input inputMode="url" autoCapitalize="none" autoCorrect="off" spellcheck={false} value={url} placeholder="dinner-bell.yourname.workers.dev" onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />

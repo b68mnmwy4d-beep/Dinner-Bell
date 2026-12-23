@@ -75,3 +75,15 @@ describe('display units', () => {
     expect(formatIngredient(parseIngredient('2 cups flour')!)).toBe('2 cups flour');
   });
 });
+
+describe('lines from recipe websites', () => {
+  it('keeps the food as the name when describing words have commas', () => {
+    expect(parseIngredient('1 ½ pounds boneless, skinless chicken breasts')).toMatchObject({ quantity: 1.5, unit: 'lb', name: 'chicken breasts', note: 'boneless skinless' });
+    expect(parseIngredient('salt, to taste')).toMatchObject({ name: 'salt', note: 'to taste' });
+  });
+  it('reads joined sizes and double measures', () => {
+    expect(parseIngredient('15 oz. can black beans')).toMatchObject({ quantity: 1, unit: 'can', name: 'black beans', note: '15 oz' });
+    expect(parseIngredient('1 28-ounce can crushed tomatoes')).toMatchObject({ quantity: 1, unit: 'can', name: 'crushed tomatoes', note: '28 ounce' });
+    expect(parseIngredient('200g/7oz plain flour')).toMatchObject({ quantity: 200, unit: 'g', name: 'plain flour' });
+  });
+});
