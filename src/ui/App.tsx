@@ -1,5 +1,7 @@
 import { TabBar } from './components/TabBar';
+import { STORES } from '../lib/sales';
 import { useRoute } from './hooks';
+import { AdPastePage, AdsPage } from './pages/AdsPage';
 import { CookingView } from './pages/CookingView';
 import { FindPage } from './pages/FindPage';
 import { GroceryPage } from './pages/GroceryPage';
@@ -33,6 +35,10 @@ function page(route: string) {
       return <CookingView id={parts[1]} />;
     case 'grocery':
       return <GroceryPage week={w} />;
+    case 'ads': {
+      const store = STORES.find((s) => s.id === parts[1]);
+      return store ? <AdPastePage key={store.id} store={store.id} /> : <AdsPage />;
+    }
     case 'settings':
       return <SettingsPage />;
     default:

@@ -247,6 +247,13 @@ section.card h2 { margin-top: 0.2rem; }
   background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 999px; z-index: 60; font-size: 0.95rem;
 }
 
+.sale { color: var(--ok); font-weight: 600; }
+.sale .muted { font-weight: 400; }
+.ads-link { margin-top: 8px; color: var(--accent); }
+.deals { margin-top: 12px; }
+.deals li { gap: 12px; padding: 10px 12px; }
+.deals .sale { max-width: 45%; text-align: right; }
+
 /* Settings */
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-bottom: 1px solid var(--border); }
 .setting-row:last-of-type { border-bottom: none; }

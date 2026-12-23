@@ -5,6 +5,7 @@ import type { CloudConnection } from './api/config';
 import type { CookLog, GroceryState, Recipe, Settings, WeekPlan } from './types';
 import { defaultSettings } from './lib/defaults';
 import { cookLogKey, mergeData, type DataSnapshot } from './lib/importExport';
+import type { Store, StoreAd } from './lib/sales';
 import { sampleRecipes } from './lib/sampleRecipes';
 
 interface DinnerBellDB extends DBSchema {
@@ -138,6 +139,22 @@ export async function saveGrocery(g: GroceryState) {
   await (await db()).put('grocery', { ...g, updatedAt: new Date().toISOString() });
   changed();
 }
+
+// ---------- Store ads ----------
+// Kept in "meta" and left out of exports: an ad is only good for a week or so.
+export async function listAds(): Promise<StoreAd[]> {
+  return ((await (await db()).get('meta', 'ads')) as StoreAd[] | undefined) ?? [];
+}
+async function changeAds(change: (ads: StoreAd[]) => StoreAd[]) {
+  const tx = (await db()).transaction('meta', 'readwrite');
+  const ads = ((await tx.store.get('ads')) as StoreAd[] | undefined) ?? [];
+  await tx.store.put(change(ads), 'ads');
+  await tx.done;
+  changed();
+}
+/** Replaces the store's earlier ad. */
+export const saveAd = (ad: StoreAd) => changeAds((ads) => [...ads.filter((a) => a.store !== ad.store), ad]);
+export const removeAd = (store: Store) => changeAds((ads) => ads.filter((a) => a.store !== store));
 
 // ---------- First launch ----------
 export async function seedIfFirstLaunch() {

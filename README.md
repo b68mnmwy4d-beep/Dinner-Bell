@@ -38,6 +38,12 @@ It uses `claude-opus-5-6`, set in `worker/suggest.ts`; Anthropic keeps requests 
 
 To run the service locally, put the secrets in a `.dev.vars` file (ignored by git), run `npm run worker`, and connect the app to `http://localhost:8787`.
 
+## Store sales
+
+On the Grocery List, "See what's on sale" opens a page for Target, Lunds & Byerlys and Costco. Open a store's ad, copy its text, and paste it in. The app reads out the deals, and marks matching items on the list until the sale ends. It needs no service, key or account.
+
+The app doesn't fetch the ads itself, because the terms of use of all three stores forbid automated reading of their sites.
+
 ## Layout
 
 ```
@@ -50,11 +56,12 @@ src/
     recipePage.ts       recipe data in a web page -> title, times, ingredients, steps
     planner.ts          Generate / Swap / Regenerate rules, cook stats
     grocery.ts          scale to household, combine by name + unit, plain-text export
+    sales.ts            pasted store ad -> deals, matched to the grocery list
     aisles.ts           simple aisle categories
     importExport.ts     JSON export file and merge (by id, newest updatedAt wins)
     sampleRecipes.ts    16 starter recipes, marked sample: true
     dates.ts, defaults.ts, id.ts
-  api/                  client for the cloud service; sales.ts is the step 3 hook (not called yet)
+  api/                  client for the cloud service
   ui/                   Preact screens: This Week, Recipes (list, detail, form, paste, import, find, cooking), Grocery, Settings
 worker/                 the cloud service: index.ts (access checks, routes), page.ts (fetches a recipe page), suggest.ts (asks Claude)
 wrangler.jsonc          Cloudflare settings for the service
@@ -77,5 +84,5 @@ Swap moves to the next-ranked candidate for that night. Regenerate clears and re
 
 ## Future hooks
 
-- **Step 3:** `src/api/sales.ts` defines `SaleItem` and a simple matcher against normalized `Ingredient.name`. Pass `boost: (r) => 1 + 0.25 * saleScore(r, sales, date)` in the planner context to prefer recipes with items on sale.
+- **Sales in the planner:** pass `boost: (r) => 1 + 0.25 * saleScore(r, ads, date)` (from `src/lib/sales.ts`) in the planner context to prefer recipes with items on sale.
 - **Sync:** all reads and writes go through `src/db.ts`, which also emits change events the UI listens to.
