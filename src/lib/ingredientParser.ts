@@ -88,14 +88,15 @@ const DESCRIPTORS = new Set([
   'large', 'small', 'medium', 'big', 'fresh', 'freshly', 'chopped', 'diced', 'minced', 'sliced', 'thinly',
   'finely', 'roughly', 'coarsely', 'grated', 'shredded', 'crushed', 'peeled', 'cubed', 'halved', 'quartered',
   'softened', 'melted', 'divided', 'packed', 'heaping', 'trimmed', 'rinsed', 'drained', 'beaten', 'cooked',
-  'uncooked', 'crumbled', 'optional', 'room-temperature',
+  'uncooked', 'crumbled', 'optional', 'room-temperature', 'boneless', 'skinless', 'bone-in', 'skin-on',
 ]);
 
 const PACKAGED = new Set(['can', 'jar', 'package', 'bag', 'box']);
 
 const PANTRY_STAPLES = [
   'salt', 'kosher salt', 'sea salt', 'pepper', 'black pepper', 'salt and pepper', 'ground black pepper',
-  'olive oil', 'extra virgin olive oil', 'vegetable oil', 'canola oil', 'oil', 'cooking spray', 'water',
+  'freshly ground black pepper', 'kosher salt and black pepper', 'kosher salt and freshly ground black pepper',
+  'salt and freshly ground black pepper', 'salt and black pepper', 'olive oil', 'extra virgin olive oil', 'extra-virgin olive oil', 'vegetable oil', 'canola oil', 'oil', 'cooking spray', 'water',
   'sugar', 'brown sugar', 'flour', 'all-purpose flour', 'baking soda', 'baking powder', 'garlic powder',
   'onion powder', 'paprika', 'smoked paprika', 'cumin', 'ground cumin', 'chili powder', 'dried oregano',
   'oregano', 'red pepper flakes', 'cinnamon', 'vanilla extract', 'soy sauce', 'vinegar', 'white vinegar',
@@ -144,6 +145,15 @@ export function parseIngredient(line: string): Ingredient | null {
     s = s.slice(paren[0].length);
   }
 
+  // A size joined to its unit, e.g. "1 28-ounce can crushed tomatoes"
+  const size = s.match(/^(\d+(?:\.\d+)?)-(ounce|oz|pound|lb|gram|g)\.?\s+/i);
+  if (quantity !== undefined && size) {
+    notes.push(`${size[1]} ${size[2]}`);
+    s = s.slice(size[0].length);
+  }
+  // A second measure after a slash, e.g. "200g/7oz flour": keep the first.
+  s = s.replace(/^([a-z]+)\/[\d.½¼¾]+\s*[a-z]+\s+/i, (all, first: string) => (canonicalUnit(first) ? `${first} ` : all));
+
   // Unit: try two-word units first ("fl oz"), then one word.
   const words = s.split(' ');
   if (words.length > 1 || quantity !== undefined) {
@@ -171,6 +181,13 @@ export function parseIngredient(line: string): Ingredient | null {
     notes.push(inner.trim());
     return '';
   });
+
+  // "boneless, skinless chicken thighs": commas between describing words don't start a note.
+  for (let c = s.indexOf(','); c > 0; c = s.indexOf(',')) {
+    const before = s.slice(0, c).trim().toLowerCase().split(' ');
+    if (!s.slice(c + 1).trim() || !before.every((w) => DESCRIPTORS.has(w))) break;
+    s = `${s.slice(0, c)} ${s.slice(c + 1).trim()}`;
+  }
 
   // Everything after the first comma is a note.
   let rest = '';

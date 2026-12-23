@@ -5,6 +5,8 @@ export const API_BASE: string = import.meta.env?.VITE_API_BASE ?? '';
 export interface CloudConnection {
   url: string;
   code: string;
+  /** The service has a Claude key, so "Find new recipes" is offered. Importing needs no key. */
+  canSuggest?: boolean;
 }
 
 /** Tidy a typed or pasted address: "x.workers.dev/" -> "https://x.workers.dev". Null if it isn't one. */

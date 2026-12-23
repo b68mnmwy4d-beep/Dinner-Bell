@@ -1,6 +1,6 @@
 export type Minutes = number;
 
-export type RecipeSource = 'manual' | 'pasted' | 'ai'; // "ai": suggested by Claude
+export type RecipeSource = 'manual' | 'pasted' | 'web' | 'ai'; // "web": imported from a link; "ai": suggested by Claude
 
 export interface Ingredient {
   /** Normalized lowercase noun, e.g. "chicken thighs". Used to match sales later. */

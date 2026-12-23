@@ -104,7 +104,7 @@ export function RecipeForm({ id, fromPaste }: { id?: string; fromPaste?: boolean
     <div class="page form">
       <header class="page-head plain">
         <button class="icon-btn" aria-label="Cancel" onClick={() => back('/recipes')}><Icon name="left" /></button>
-        <h1 class="grow">{id ? 'Edit recipe' : fromPaste ? 'Check pasted recipe' : 'New recipe'}</h1>
+        <h1 class="grow">{id ? 'Edit recipe' : fromPaste ? 'Check the recipe' : 'New recipe'}</h1>
       </header>
       {fromPaste && <p class="hint">Here's what we found. Fix anything that looks off, then save.</p>}
 

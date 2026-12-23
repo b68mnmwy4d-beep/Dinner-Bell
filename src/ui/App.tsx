@@ -3,6 +3,7 @@ import { useRoute } from './hooks';
 import { CookingView } from './pages/CookingView';
 import { FindPage } from './pages/FindPage';
 import { GroceryPage } from './pages/GroceryPage';
+import { ImportPage } from './pages/ImportPage';
 import { PastePage } from './pages/PastePage';
 import { RecipeDetail } from './pages/RecipeDetail';
 import { RecipeForm } from './pages/RecipeForm';
@@ -22,6 +23,7 @@ function page(route: string) {
       return <RecipesPage />;
     case 'recipe':
       if (parts[1] === 'new') return <RecipeForm key={route} fromPaste={params.has('pasted')} />;
+      if (parts[1] === 'import') return <ImportPage />;
       if (parts[1] === 'paste') return <PastePage />;
       if (parts[2] === 'edit') return <RecipeForm key={route} id={parts[1]} />;
       return <RecipeDetail id={parts[1]} />;

@@ -1,6 +1,8 @@
-// The cloud service behind "Find new recipes". It holds the Claude API key, so the app never sees it.
+// The cloud service. It fetches web pages for "Import from a link", and asks Claude for "Find new recipes".
+// It holds the Claude API key, so the app never sees it. Importing works without a key.
 // The service's address is public, so every call needs the household code.
 import Anthropic from '@anthropic-ai/sdk';
+import { fetchPage, PageError } from './page';
 import { suggest, SuggestBody, UserError } from './suggest';
 
 export interface Env {
@@ -27,7 +29,8 @@ export default {
 
     const isCheck = path === '/api/check' && req.method === 'GET';
     const isSuggest = path === '/api/recipes/suggest' && req.method === 'POST';
-    if (!isCheck && !isSuggest) return fail(404, 'Not found.');
+    const isPage = path === '/api/recipes/page' && req.method === 'POST';
+    if (!isCheck && !isSuggest && !isPage) return fail(404, 'Not found.');
 
     if (!env.HOUSEHOLD_CODE) return fail(503, 'Setup is not finished: add the HOUSEHOLD_CODE secret in Cloudflare.');
     if (env.HOUSEHOLD_CODE.trim().length < MIN_CODE_LENGTH) {
@@ -42,9 +45,7 @@ export default {
     if (!(await sameText(given.trim(), env.HOUSEHOLD_CODE.trim()))) {
       return fail(401, "That household code isn't right. Check it in Settings.");
     }
-    if (!env.ANTHROPIC_API_KEY) return fail(503, 'Setup is not finished: add the ANTHROPIC_API_KEY secret in Cloudflare.');
-
-    if (isCheck) return Response.json({ ok: true }, { headers: cors });
+    if (isCheck) return Response.json({ ok: true, suggest: !!env.ANTHROPIC_API_KEY }, { headers: cors });
 
     const text = await req.text();
     if (text.length > MAX_BODY) return fail(413, 'That request is too large.');
@@ -54,6 +55,27 @@ export default {
     } catch {
       return fail(400, 'That request is not valid JSON.');
     }
+
+    if (isPage) {
+      try {
+        const page = await fetchPage((json as { url?: unknown } | null)?.url);
+        return new Response(page.body, {
+          headers: {
+            ...cors,
+            // Plain text, so a browser never runs the page as if it were ours.
+            'Content-Type': `text/plain${/;\s*charset=[\w"'-]+/i.exec(page.contentType)?.[0] ?? ''}`,
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'no-store',
+          },
+        });
+      } catch (e) {
+        if (e instanceof PageError) return fail(e.status, e.message);
+        console.error(e);
+        return fail(500, 'Something went wrong. Please try again.');
+      }
+    }
+
+    if (!env.ANTHROPIC_API_KEY) return fail(503, 'Finding new recipes needs a Claude key: add the ANTHROPIC_API_KEY secret in Cloudflare.');
     const body = SuggestBody.safeParse(json);
     if (!body.success) return fail(400, 'Those choices could not be read. Update the app and try again.');
 
