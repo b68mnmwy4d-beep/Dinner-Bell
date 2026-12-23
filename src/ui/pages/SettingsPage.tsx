@@ -4,6 +4,7 @@ import { dayLong, today } from '../../lib/dates';
 import { buildExport, parseExport } from '../../lib/importExport';
 import { TIME_CHOICES, timeLabel } from '../../lib/planner';
 import type { AvailableTime, Settings, Weekday } from '../../types';
+import { ConnectionCard } from '../components/ConnectionCard';
 import { Confirm } from '../components/Sheet';
 import { useLive } from '../hooks';
 
@@ -110,6 +111,8 @@ export function SettingsPage() {
         </label>
       </section>
 
+      <ConnectionCard />
+
       <section class="card">
         <h2>Your data</h2>
         <p class="muted small">
@@ -146,7 +149,7 @@ export function SettingsPage() {
       {confirm === 'clear' && (
         <Confirm
           title="Clear all data?"
-          message="This deletes every recipe, plan, grocery list and setting on this phone. Export first if you want a backup."
+          message="This deletes every recipe, plan, grocery list and setting on this phone, and disconnects it from the recipe service. Export first if you want a backup."
           confirmLabel="Delete everything"
           danger
           onCancel={() => setConfirm(null)}

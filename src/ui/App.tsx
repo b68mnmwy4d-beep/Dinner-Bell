@@ -1,6 +1,7 @@
 import { TabBar } from './components/TabBar';
 import { useRoute } from './hooks';
 import { CookingView } from './pages/CookingView';
+import { FindPage } from './pages/FindPage';
 import { GroceryPage } from './pages/GroceryPage';
 import { PastePage } from './pages/PastePage';
 import { RecipeDetail } from './pages/RecipeDetail';
@@ -24,6 +25,8 @@ function page(route: string) {
       if (parts[1] === 'paste') return <PastePage />;
       if (parts[2] === 'edit') return <RecipeForm key={route} id={parts[1]} />;
       return <RecipeDetail id={parts[1]} />;
+    case 'find':
+      return <FindPage />;
     case 'cook':
       return <CookingView id={parts[1]} />;
     case 'grocery':
