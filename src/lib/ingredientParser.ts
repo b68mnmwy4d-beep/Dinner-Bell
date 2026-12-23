@@ -166,6 +166,14 @@ export function parseIngredient(line: string): Ingredient | null {
       words.splice(0, 1);
     }
   }
+  // "15 oz can black beans" is one can, not 15 oz of "can black beans".
+  const pack = words.length > 1 ? canonicalUnit(words[0]) : undefined;
+  if (quantity !== undefined && (unit === 'oz' || unit === 'g') && pack && PACKAGED.has(pack)) {
+    notes.push(`${q![1].trim()} ${unit}`);
+    quantity = 1;
+    unit = pack;
+    words.splice(0, 1);
+  }
   s = words.join(' ');
 
   // Parenthetical after the unit, e.g. "1 can (15 oz) black beans"

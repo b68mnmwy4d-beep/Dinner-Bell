@@ -82,6 +82,7 @@ describe('lines from recipe websites', () => {
     expect(parseIngredient('salt, to taste')).toMatchObject({ name: 'salt', note: 'to taste' });
   });
   it('reads joined sizes and double measures', () => {
+    expect(parseIngredient('15 oz. can black beans')).toMatchObject({ quantity: 1, unit: 'can', name: 'black beans', note: '15 oz' });
     expect(parseIngredient('1 28-ounce can crushed tomatoes')).toMatchObject({ quantity: 1, unit: 'can', name: 'crushed tomatoes', note: '28 ounce' });
     expect(parseIngredient('200g/7oz plain flour')).toMatchObject({ quantity: 200, unit: 'g', name: 'plain flour' });
   });

@@ -51,7 +51,7 @@ function findRecipes(v: unknown, depth = 0): Json[] {
 }
 
 function toDraft(r: Json): Partial<Recipe> {
-  const lines = asList(r.recipeIngredient ?? r.ingredients).flatMap(textLines);
+  const lines = asList(r.recipeIngredient ?? r.ingredients).flatMap(textLines).map(tidyIngredient);
   const ingredients = lines.map(parseIngredient).filter((i): i is Ingredient => i !== null);
   const title = plain(r.name) || plain(r.headline);
   const { prepTime, cookTime, waiting } = times(r);
@@ -68,6 +68,15 @@ function toDraft(r: Json): Partial<Recipe> {
     notes: waiting ? `Cook time includes ${waiting} min of waiting, such as resting or marinating.` : undefined,
     source: 'web',
   };
+}
+
+/** Some sites add what each item cost, "(boneless, skinless $6.21*)", or put notes inside notes. */
+function tidyIngredient(line: string): string {
+  return line
+    .replace(/[,;]?\s*\$\d+(?:\.\d+)?\**/g, '')
+    .replace(/\(([^()]*)\(([^()]*)\)\s*\)/g, '($1$2)')
+    .replace(/\(\s*\)/g, '')
+    .trim();
 }
 
 // ---------- Text ----------

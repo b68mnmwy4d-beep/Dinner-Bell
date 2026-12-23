@@ -49,6 +49,12 @@ describe('parseRecipePage', () => {
     expect(r.ingredients![0].name).toBe("confectioners' sugar");
     expect(r.ingredients![1]).toMatchObject({ quantity: 0.5, unit: 'cup', name: 'milk' });
   });
+  it('drops prices and untangles notes inside notes', () => {
+    const [a, b, c] = parse({ recipeIngredient: ['2 chicken breasts (boneless, skinless $6.21*)', '2 garlic cloves (minced, (1 Tbsp $0.12))', '1 onion ($0.99)'] }).ingredients!;
+    expect(a).toMatchObject({ name: 'chicken breasts', note: 'boneless, skinless' });
+    expect(b).toMatchObject({ name: 'garlic cloves', note: 'minced, 1 Tbsp' });
+    expect(c).toEqual({ name: 'onion', quantity: 1 });
+  });
   it('survives line breaks inside values, comment wrappers and broken blocks', () => {
     const messy = JSON.stringify(recipe({ description: 'one two' })).replace('one two', 'one\ntwo');
     expect(parseRecipePage(page('{oops') + page(`<!-- ${messy} -->`, "class='y' type='application/ld+json'"), URL_)?.description).toBe('one two');
