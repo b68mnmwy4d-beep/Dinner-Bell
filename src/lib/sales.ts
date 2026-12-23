@@ -56,7 +56,7 @@ const SIZE_ONLY = /^[\d.,\s/x-]*\s*(?:fl\.?\s*oz|oz|lbs?|ct|count|pk|pack|pkg|ml
 /** Words of small print. A line with nothing else, like "12 oz., select varieties", isn't a product. */
 const SMALL_PRINT = new Set(
   ('oz fl lb lbs ct count pack pkg liter each avg size select selected varieties variety limit per day days offer offers coupon with our app in on up to save and or ' +
-    'mfg digital bonus featured monday tuesday wednesday thursday friday saturday sunday valid good through while supplies last off within').split(' '),
+    'when you buy sale mfg digital bonus featured monday tuesday wednesday thursday friday saturday sunday valid good through while supplies last off within').split(' '),
 );
 const saysMore = (s: string) => (s.toLowerCase().match(/[a-zà-ÿ]+/g) ?? []).some((w) => w.length > 2 && !SMALL_PRINT.has(w));
 
@@ -75,7 +75,9 @@ function readLine(raw: string): Line {
   const name = s
     .replace(DEAL, ' ')
     .replace(/\s+/g, ' ')
-    .replace(/^[\s,;:|/()–-]+|[\s,;:|/(–-]+$/g, '')
+    .replace(/^[\s,;:|/()–-]+|[\s,;:|/(–*†‡”"-]+$/g, '')
+    .replace(/([a-z]{3})\.$/, '$1')
+    .replace(/^(?:(?:sale|select)\s+)+/i, '')
     .trim();
   const isName = saysMore(name) && name.length <= 120 && !NOISE.test(name) && !SIZE_ONLY.test(name) && !findDates(name, '2000-01-01').length;
   const deal = deals ? deals.map((d) => d.trim().replace(/\s+/g, ' ')).join(' ') : '';
@@ -88,6 +90,11 @@ function readLine(raw: string): Line {
 export const isPrice = (s: string) => ['deal', 'both'].includes(readLine(s).kind);
 /** Does it name something, apart from any price in it? */
 export const isProductName = (s: string) => ['name', 'both'].includes(readLine(s).kind);
+/** The product's name without prices, labels and footnote marks. */
+export const nameOf = (s: string) => {
+  const l = readLine(s);
+  return 'name' in l ? l.name : '';
+};
 /** Only the price or offer. */
 export const dealOf = (s: string) => {
   const l = readLine(s);

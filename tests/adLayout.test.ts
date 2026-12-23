@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fixPrice } from '../src/lib/adFile';
-import { joinPrices, readPage, type Piece } from '../src/lib/adLayout';
+import { fixPrice, wholePrice } from '../src/lib/adFile';
+import { joinPercents, joinPrices, readPage, type Piece } from '../src/lib/adLayout';
 
 /** Text at a spot, with letters about half as wide as they are tall. */
 const at = (x: number, y: number, h: number, text: string): Piece => ({ text, x, y, h, w: text.length * h * 0.6 });
@@ -17,6 +17,9 @@ describe('joinPrices', () => {
   });
   it('leaves other numbers alone', () => {
     expect(texts(joinPrices([at(0, 0, 10, '12'), at(60, 0, 10, 'count')]))).toEqual(['12', 'count']);
+  });
+  it('reads a stacked "% off"', () => {
+    expect(texts(joinPercents([at(0, 0, 30, '50'), at(37, 0, 12, '%'), at(37, 16, 12, 'off')]))).toEqual(['50% off']);
   });
 });
 
@@ -45,6 +48,13 @@ describe('readPage', () => {
   it('keeps "Save $4" when that is the only deal', () => {
     expect(readPage([at(0, 0, 7, 'Sparkling Water'), at(0, 12, 8, 'Save $4')])).toEqual(['Sparkling Water: Save $4']);
   });
+  it('reads offers with labels around them', () => {
+    const cells = [
+      at(0, 0, 10, 'Save when you buy 2'), at(0, 13, 30, '2/$5'), at(0, 47, 10, 'Sale'), at(28, 48, 7, 'Select Acme'), at(0, 58, 7, 'potato chips.'),
+      at(200, 0, 10, 'BOGO'), at(200, 13, 30, '50'), at(237, 13, 12, '%'), at(237, 29, 12, 'off'), at(200, 48, 7, 'Select Acme cookies.*'),
+    ];
+    expect(readPage(cells).sort()).toEqual(['Acme cookies: BOGO 50% off', 'Acme potato chips: 2/$5']);
+  });
   it('ignores headings and small print with no price near them', () => {
     const page = [at(0, 0, 20, 'BAKERY'), at(0, 400, 8, '$4.99'), at(0, 412, 7, 'Rye Bread'), at(0, 700, 5, 'We reserve the right to limit')];
     expect(readPage(page)).toEqual(['Rye Bread: $4.99']);
@@ -53,6 +63,18 @@ describe('readPage', () => {
 
 describe('fixPrice', () => {
   it('repairs what text recognition gets wrong', () => {
-    expect(['$299', '$1399', '$5.99/Ib.', '$4.99/1b.', '2/$5', '$12'].map(fixPrice)).toEqual(['$2.99', '$13.99', '$5.99/lb.', '$4.99/lb.', '2/$5', '$12']);
+    expect(['$299', '$1399', '$5.99/Ib.', '$4.99/1b.', '2/$5', '$12'].map((w) => fixPrice(w))).toEqual(['$2.99', '$13.99', '$5.99/lb.', '$4.99/lb.', '2/$5', '$12']);
+    expect(['2/%5', '2/37', '2/5', 'sekct'].map((w) => fixPrice(w))).toEqual(['2/$5', '2/$7', '2/5', 'Select']);
+    expect(fixPrice('279', true)).toBe('$2.79');
+    expect(fixPrice('279')).toBe('279');
+    expect(fixPrice('102%', true)).toBe('10% off');
+    expect(fixPrice('$27°')).toBe('$27');
+  });
+  it('believes a whole-dollar price only when a second look agrees', () => {
+    expect(wholePrice('$7', '$7', false)).toBe('$7');
+    expect(wholePrice('$3', '$3 79', true)).toBe('$3.79');
+    expect(wholePrice('$1', '$1 4', true)).toBe('');
+    expect(wholePrice('$2', '$979', true)).toBe('');
+    expect(wholePrice('$2', '$2', true)).toBe('');
   });
 });

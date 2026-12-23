@@ -1,6 +1,7 @@
 // Reads a store ad from a PDF or a picture, on the phone: nothing is uploaded.
 // Most PDFs hold real text. A page that is only a picture is read by text recognition instead,
 // which is slower and makes more mistakes. Both readers are large, so they load only when used.
+import type Tesseract from 'tesseract.js';
 import { readPage, toLines, type Piece } from './adLayout';
 import { today } from './dates';
 import { findSaleEnd } from './sales';
@@ -12,6 +13,9 @@ const MAX_PICTURES = 12;
 const PICTURE_WIDTH = 2000;
 /** With fewer deals than this in a page's text, the prices are probably drawn as pictures. */
 const FEW_DEALS = 3;
+
+/** Words on a page worth a second look. */
+const MAX_LOOKS = 40;
 
 type Progress = (message: string) => void;
 type Recognize = (canvas: HTMLCanvasElement) => Promise<Piece[]>;
@@ -37,7 +41,7 @@ export async function readAdFiles(files: File[], onProgress: Progress): Promise<
         if (pictures++ >= MAX_PICTURES) break;
         onProgress(files.length > 1 ? `Reading picture ${pictures} of ${files.length}…` : 'Reading the picture…');
         const pieces = await recognize(await drawPicture(file));
-        add(pieces, readPicture(pieces));
+        add(pieces, readPage(pieces));
         continue;
       }
       const pdf = await openPdf(file);
@@ -52,7 +56,7 @@ export async function readAdFiles(files: File[], onProgress: Progress): Promise<
             pictures++;
             onProgress(`Reading page ${n} of ${pages}. It's a picture, so this takes longer…`);
             const seen = await recognize(await drawPage(page));
-            const better = readPicture(seen);
+            const better = readPage(seen);
             if (better.length > found.length) [pieces, found] = [seen, better];
           }
           add(pieces, found);
@@ -69,9 +73,6 @@ export async function readAdFiles(files: File[], onProgress: Progress): Promise<
   const [y, m, d] = (end ?? '').split('-');
   return [...(end ? [`Valid through ${Number(m)}/${Number(d)}/${y}`] : []), ...deals].join('\n');
 }
-
-/** "$2" in a picture is usually "$2.99" with its small cents missed. No price is better than a wrong one. */
-const readPicture = (pieces: Piece[]) => readPage(pieces).filter((l) => !/: \$\d+(?:\/\w+\.?)?$/.test(l));
 
 const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 
@@ -116,7 +117,9 @@ async function drawPicture(file: File): Promise<HTMLCanvasElement> {
     // A long screenshot stays narrower, because phones limit how many pixels a canvas can hold.
     const scale = Math.min(PICTURE_WIDTH / img.naturalWidth, Math.sqrt(12_000_000 / (img.naturalWidth * img.naturalHeight)));
     const canvas = blank(img.naturalWidth * scale, img.naturalHeight * scale);
-    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     return canvas;
   } finally {
     URL.revokeObjectURL(url);
@@ -135,34 +138,105 @@ async function startRecognizer() {
   // Served with the app (see vite.config.ts), not from tesseract's usual outside server.
   const base = new URL('ocr/', document.baseURI).href;
   const worker = await createWorker('eng', 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, workerBlobURL: false });
-  await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
+  const lookAgain = async (canvas: HTMLCanvasElement, p: Piece): Promise<string> => {
+    const pad = Math.round(p.h * 0.25);
+    const crop = blank(p.w + p.h * 0.9 + pad, p.h + pad * 2);
+    const ctx = crop.getContext('2d')!;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, crop.width, crop.height);
+    ctx.drawImage(canvas, pad - p.x, pad - p.y);
+    await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
+    const { data } = await worker.recognize(crop);
+    return data.text.trim();
+  };
+  const readWords = async (canvas: HTMLCanvasElement, mode: Tesseract.PSM) => {
+    await worker.setParameters({ tessedit_pageseg_mode: mode });
+    const { data } = await worker.recognize(canvas, {}, { blocks: true });
+    return (data.blocks ?? [])
+      .flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words)))
+      .map((w) => ({ text: w.text, sure: w.confidence, x: w.bbox.x0, y: w.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: w.bbox.y1 - w.bbox.y0 }));
+  };
   const recognize: Recognize = async (canvas) => {
     darkenRed(canvas);
-    const { data } = await worker.recognize(canvas, {}, { blocks: true });
+    let seen = await readWords(canvas, PSM.SPARSE_TEXT);
+    // Each way of searching a page skips some big prices, so add the ones that only the other way finds.
+    for (const w of await readWords(canvas, PSM.AUTO)) {
+      if (!/\d|^off$/i.test(w.text) || seen.some((o) => o.sure > Math.min(40, w.sure) && overlaps(o, w))) continue;
+      seen = seen.filter((o) => !overlaps(o, w));
+      seen.push(w);
+    }
+    const heights = seen.filter((w) => w.sure > 60 && /[a-z]{3}/i.test(w.text)).map((w) => w.h).sort((a, b) => a - b);
+    const usual = heights[heights.length >> 1] ?? 0;
+
+    const pieces: Piece[] = [];
+    let looks = 0;
+    for (const w of seen) {
+      const big = w.h > usual * 1.6;
+      let text = fixPrice(w.text, big);
+      const isPrice = /^(?:\d\/)?\$\d+(?:\.\d\d)?(?:\/lb\.?)?$/.test(text);
+      // Some words are easy to get wrong, so read them again, closer up and with what's right of them.
+      if (/^\$\d{1,2}$/.test(text) && looks < MAX_LOOKS) {
+        looks++;
+        text = wholePrice(text, await lookAgain(canvas, w), w.w > w.h * 1.5 || hasInkAfter(canvas, w));
+      } else if (big && /^\d{2}$/.test(text) && w.sure < 80 && looks < MAX_LOOKS) {
+        looks++;
+        text = /^(\d{2})\s?%/.exec(await lookAgain(canvas, w))?.[1] ?? '';
+      } else if (w.sure <= (isPrice || /^\d{2}% off$/.test(text) ? 10 : 40)) continue;
+      // A "$" by itself lost its number, and must not be joined to a stray one.
+      if (text && text !== '$') pieces.push({ text, x: w.x, y: w.y, w: w.w, h: w.h });
+    }
     canvas.width = canvas.height = 0; // frees the memory right away on iPhones
-    return (data.blocks ?? []).flatMap((b) =>
-      b.paragraphs.flatMap((p) =>
-        p.lines.flatMap((l) =>
-          l.words
-            .map((w) => ({ ...w, text: fixPrice(w.text) }))
-            .filter((w) => w.confidence > (/^(?:\d\/)?\$\d+(?:\.\d\d)?(?:\/lb\.?)?$/.test(w.text) ? 10 : 40))
-            .map((w) => ({ text: w.text, x: w.bbox.x0, y: w.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: w.bbox.y1 - w.bbox.y0 })),
-        ),
-      ),
-    );
+    return pieces;
   };
   return { recognize, stop: () => worker.terminate() };
 }
 
 /** Sale prices are mostly red, which the recognizer misses. In the green part of the color, red is as dark as black. */
 function darkenRed(canvas: HTMLCanvasElement) {
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const px = image.data;
   for (let i = 0; i < px.length; i += 4) px[i] = px[i + 2] = px[i + 1];
   ctx.putImageData(image, 0, 0);
 }
 
-/** Raised cents lose their point: "$299" on a grocery ad is $2.99. And "/lb" often comes out as "/Ib" or "/1b". */
-export const fixPrice = (word: string) =>
-  word.replace(/\/[I1|]b\b/, '/lb').replace(/^((?:\d\/)?\$\d{1,2})(\d{2})(?=$|\/|[a-z])/i, '$1.$2');
+/**
+ * Undo the usual misreadings of ad prices:
+ * raised cents lose their point ("$299"), "/lb" becomes "/Ib" or "/1b", and in "2/$5" the "$" turns into another sign or digit.
+ * `big` says the word is in much larger type than the rest, where a bare "279" or "2/5" is a price too.
+ */
+export function fixPrice(word: string, big = false): string {
+  const s = word
+    .replace(/\/[I1|]b\b/, '/lb')
+    .replace(/^(\d\/)[%S§°¢&3589](\d{1,2})$/, '$1$$$2')
+    .replace(/^(\$\d{1,2})[°*'"”]+$/, '$1') // cents too small to read
+    .replace(/^s\w{1,4}ct$/i, 'Select');
+  if (big && /^\d\/\d{1,2}$/.test(s)) return s.replace('/', '/$');
+  const percent = /^(\d{2})\d?%$/.exec(s); // "102%" is a "10%" that ran into its "off"
+  if (big && percent) return `${percent[1]}% off`;
+  if (big && /^\d{3,4}$/.test(s)) return `$${s.slice(0, -2)}.${s.slice(-2)}`;
+  return s.replace(/^((?:\d\/)?\$\d{1,2})(\d{2})(?=$|\/|[a-z])/i, '$1.$2');
+}
+
+const overlaps = (a: Piece, b: Piece) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Is something printed right after this word, such as cents that weren't recognized? */
+function hasInkAfter(canvas: HTMLCanvasElement, p: Piece): boolean {
+  const gap = Math.round(p.h * 0.06);
+  const { data } = canvas.getContext('2d')!.getImageData(p.x + p.w + gap, p.y, Math.max(1, Math.round(p.h * 0.45)), p.h);
+  let min = 255;
+  let max = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue; // past the edge of the picture
+    min = Math.min(min, data[i]);
+    max = Math.max(max, data[i]);
+  }
+  return max - min > 90;
+}
+
+/** Groceries at a bare "$27" are nearly always a misread "$2.79", so only one digit passes. "$2" may be "$2.99" with its small cents missed. Keep it only if a second look agrees; no price is better than a wrong one. */
+export function wholePrice(first: string, second: string, inkAfter: boolean): string {
+  const m = /^\$\s?(\d)(?:[\s.]*(\d{2}))?$/.exec(second);
+  if (!m || `$${m[1]}` !== first) return '';
+  return m[2] ? `${first}.${m[2]}` : inkAfter ? '' : first;
+}
