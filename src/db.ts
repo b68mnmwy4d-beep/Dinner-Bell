@@ -1,6 +1,7 @@
 // The one module that touches storage. A sync backend can be added here later
 // without changing the UI: every read and write in the app goes through these functions.
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import type { CloudConnection } from './api/config';
 import type { CookLog, GroceryState, Recipe, Settings, WeekPlan } from './types';
 import { defaultSettings } from './lib/defaults';
 import { cookLogKey, mergeData, type DataSnapshot } from './lib/importExport';
@@ -105,6 +106,20 @@ export async function getSettings(): Promise<Settings> {
 }
 export async function saveSettings(s: Settings) {
   await (await db()).put('settings', { ...s, updatedAt: new Date().toISOString() }, 'settings');
+  changed();
+}
+
+// ---------- Cloud connection ----------
+// Kept in "meta", which snapshot() leaves out, so the household code never lands in an export file.
+export async function getConnection(): Promise<CloudConnection | undefined> {
+  return (await (await db()).get('meta', 'connection')) as CloudConnection | undefined;
+}
+export async function saveConnection(c: CloudConnection) {
+  await (await db()).put('meta', c, 'connection');
+  changed();
+}
+export async function clearConnection() {
+  await (await db()).delete('meta', 'connection');
   changed();
 }
 

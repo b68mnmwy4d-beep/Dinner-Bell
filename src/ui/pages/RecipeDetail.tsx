@@ -40,6 +40,7 @@ export function RecipeDetail({ id }: { id: string }) {
 
       <h1 class="recipe-title">{r.title}</h1>
       {r.sample && <span class="badge">Sample recipe</span>}
+      {r.source === 'ai' && <span class="badge">Suggested by Claude</span>}
       {r.description && <p class="muted">{r.description}</p>}
 
       <div class="facts">

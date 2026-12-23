@@ -1,6 +1,5 @@
-# Future hooks (not wired up in step 1)
+# Cloud service client
 
-- `suggest.ts`: step 2, "Find new recipes" via a cloud function that holds the Claude API key.
-- `sales.ts`: step 3, weekly sale items from Costco, Lunds & Byerlys and Target.
-
-The app never calls these yet. When the cloud function exists, set `API_BASE` in `config.ts`.
+- `config.ts`: the service's address and how a phone connects to it.
+- `suggest.ts`: step 2, "Find new recipes". Calls the service in `worker/`, which holds the Claude API key.
+- `sales.ts`: step 3 (not built yet), weekly sale items from Costco, Lunds & Byerlys and Target.

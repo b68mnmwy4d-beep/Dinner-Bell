@@ -4,11 +4,11 @@ import { newId } from '../../lib/id';
 import { formatAmount, formatIngredient, parseIngredient } from '../../lib/ingredientParser';
 import type { Ingredient, Recipe } from '../../types';
 import { Icon } from '../components/Icon';
+import { splitTags, TagPicker } from '../components/TagPicker';
 import { back, go, useLive } from '../hooks';
 import { takeDraft } from '../draft';
 
 const PROTEINS = ['chicken', 'beef', 'pork', 'turkey', 'fish', 'shrimp', 'eggs', 'beans', 'lentils', 'tofu', 'vegetarian'];
-const COMMON_TAGS = ['chicken', 'beef', 'pork', 'vegetarian', 'kid-friendly', 'quick', 'slow cooker', 'grill', 'sheet pan', 'pasta', 'soup', 'freezer-friendly'];
 
 interface FormState {
   title: string;
@@ -68,11 +68,6 @@ export function RecipeForm({ id, fromPaste }: { id?: string; fromPaste?: boolean
 
   if (!f || !base) return <div class="page" />;
   const set = (k: keyof FormState) => (e: Event) => setF({ ...f, [k]: (e.target as HTMLInputElement).value });
-  const tagList = f.tags.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
-  const toggleTag = (t: string) => {
-    const next = tagList.includes(t) ? tagList.filter((x) => x !== t) : [...tagList, t];
-    setF({ ...f, tags: next.join(', ') });
-  };
 
   const save = async () => {
     if (!f.title.trim()) return setError('Give the recipe a title.');
@@ -90,7 +85,7 @@ export function RecipeForm({ id, fromPaste }: { id?: string; fromPaste?: boolean
       servings: Math.max(1, Math.round(Number(f.servings) || 4)),
       ingredients: parsed,
       steps: f.stepsText.split('\n').map((s) => s.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, '').trim()).filter(Boolean),
-      tags: [...new Set(tagList)],
+      tags: splitTags(f.tags),
       mainProtein: f.mainProtein.trim().toLowerCase() || undefined,
       sourceUrl: f.sourceUrl.trim() || undefined,
       source: base.source ?? 'manual',
@@ -143,15 +138,7 @@ export function RecipeForm({ id, fromPaste }: { id?: string; fromPaste?: boolean
         <datalist id="proteins">{PROTEINS.map((p) => <option value={p} />)}</datalist>
       </label>
 
-      <div class="field">
-        <span>Tags</span>
-        <input value={f.tags} onInput={set('tags')} placeholder="comma separated" />
-        <div class="filters">
-          {COMMON_TAGS.map((t) => (
-            <button type="button" class={`chip ${tagList.includes(t) ? 'on' : ''}`} aria-pressed={tagList.includes(t)} onClick={() => toggleTag(t)}>{t}</button>
-          ))}
-        </div>
-      </div>
+      <TagPicker label="Tags" value={f.tags} onChange={(tags) => setF({ ...f, tags })} />
 
       <label class="field">
         <span>Ingredients, one per line</span>

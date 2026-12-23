@@ -41,6 +41,8 @@ export function RecipesPage() {
         <span class="muted">{recipes.length} saved</span>
       </header>
 
+      <a class="btn big wide find-link" href="#/find"><Icon name="sparkle" /> Find new recipes</a>
+
       <label class="search">
         <Icon name="search" size={20} />
         <input
